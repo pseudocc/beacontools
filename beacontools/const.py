@@ -36,6 +36,8 @@ class BluetoothAddressType(IntEnum):
 # used for window and interval (i.e. 0x10 * 0.625 = 10ms, 10ms / 0.625 = 0x10)
 MS_FRACTION_DIVIDER = 0.625
 
+HCI_EVENT_PKT = 0x04
+HCI_MAX_EVENT_SIZE = 260
 LE_META_EVENT = 0x3e
 OGF_LE_CTL = 0x08
 OCF_LE_SET_SCAN_PARAMETERS = 0x000B

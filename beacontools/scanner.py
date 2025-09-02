@@ -5,6 +5,7 @@ import threading
 from importlib import import_module
 from enum import IntEnum
 from construct import Struct, Byte, Bytes, GreedyRange, ConstructError
+from .structs.common import HciAdReportEvent
 
 from ahocorapy.keywordtree import KeywordTree
 
@@ -18,7 +19,7 @@ from .const import (CJ_MANUFACTURER_ID, EDDYSTONE_UUID,
                     BluetoothAddressType, ScanFilter, ScannerMode, ScanType,
                     OCF_LE_SET_EXT_SCAN_PARAMETERS, OCF_LE_SET_EXT_SCAN_ENABLE,
                     EVT_LE_EXT_ADVERTISING_REPORT, OGF_INFO_PARAM,
-                    OCF_READ_LOCAL_VERSION, EVT_CMD_COMPLETE)
+                    OCF_READ_LOCAL_VERSION, EVT_CMD_COMPLETE, HCI_MAX_EVENT_SIZE)
 from .device_filters import BtAddrFilter, DeviceFilter
 from .packet_types import (EddystoneEIDFrame, EddystoneEncryptedTLMFrame,
                            EddystoneTLMFrame, EddystoneUIDFrame,
@@ -148,12 +149,8 @@ class Monitor(threading.Thread):
         self.toggle_scan(True)
 
         while self.keep_going:
-            pkt = self.socket.recv(255)
-            event = to_int(pkt[1])
-            subevent = to_int(pkt[3])
-            if event == LE_META_EVENT and subevent in [EVT_LE_ADVERTISING_REPORT, EVT_LE_EXT_ADVERTISING_REPORT]:
-                # we have an BLE advertisement
-                self.process_packet(pkt)
+            pkt = self.socket.recv(HCI_MAX_EVENT_SIZE)
+            self.process_packet(pkt)
         self.socket.close()
 
     def get_hci_version(self):
@@ -260,18 +257,24 @@ class Monitor(threading.Thread):
         self.backend.send_cmd(self.socket, OGF_LE_CTL, command_field, command)
 
     def process_packet(self, pkt):
-        """Parse the packet and call callback if one of the filters matches."""
-        payload = pkt[14:-1] if self.hci_version < HCIVersion.BT_CORE_SPEC_5_0 else pkt[29:]
-
-        # check if this could be a valid packet before parsing
-        # this reduces the CPU load significantly
-        if not self.kwtree.search(payload):
+        try:
+            payload = HciAdReportEvent.parse(pkt)
+        except ConstructError:
             return
 
-        bt_addr = bt_addr_to_string(pkt[7:13])
-        rssi = bin_to_int(pkt[-1] if self.hci_version < HCIVersion.BT_CORE_SPEC_5_0 else pkt[18])
+        for report in payload.reports:
+            self.process_report(report)
+
+    def process_report(self, report):
+        """Parse the packet and call callback if one of the filters matches."""
+        # check if this could be a valid packet before parsing
+        # this reduces the CPU load significantly
+        if not self.kwtree.search(report.data):
+            return
+        bt_addr = bt_addr_to_string(report.bdaddr)
+        rssi = report.rssi
         # strip bluetooth address and parse packet
-        packet = parse_packet(payload)
+        packet = parse_packet(report.data)
 
         # return if packet was not an beacon advertisement
         if not packet:
