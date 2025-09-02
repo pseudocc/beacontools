@@ -9,7 +9,7 @@ try:
 except ImportError:
     from mock import MagicMock
 
-from beacontools import BeaconScanner, EddystoneFilter, EddystoneTLMFrame, EddystoneUIDFrame, \
+from beacontools import BeaconScanner, EddystoneFilter, EddystoneTLMFrame, EddystoneUIDFrame, EddystoneURLFrame, \
                         BtAddrFilter, IBeaconFilter, IBeaconAdvertisement, EstimoteFilter, \
                         EstimoteTelemetryFrameB, EstimoteTelemetryFrameA, CJMonitorFilter, CJMonitorAdvertisement, \
                         ExposureNotificationFilter, ExposureNotificationFrame
@@ -73,6 +73,29 @@ class TestScanner(unittest.TestCase):
         self.assertEqual(args[0], "1c:d6:cd:ef:94:35")
         self.assertEqual(args[1], -28)
         self.assertIsInstance(args[2], EddystoneTLMFrame)
+        self.assertEqual(args[3], None)
+
+#
+    def test_process_packet_multiple_reports(self):
+        """Test processing of a packet with multiple reports and callback execution."""
+        callback = MagicMock()
+        scanner = BeaconScanner(callback)
+        # 4 reports, 1 Eddystone URL
+        pkt = b"\x04\x3e\xa8\x0d\x04\x13\x00\x00\xcd\x8e\x15\x83\x0a\x00\x01\x00\xff\x7f\xae\x00"\
+              b"\x00\x00\x00\x00\x00\x00\x00\x00\x0a\x02\x01\x06\x06\xff\x99\x01\x02\x00\x03\x13"\
+              b"\x00\x01\xd8\x5a\x46\xc5\xd0\xee\x01\x00\xff\x7f\xb0\x00\x00\x00\x00\x00\x00\x00"\
+              b"\x00\x00\x1e\x02\x01\x06\x11\x06\x17\xb9\x2d\x87\xf6\xf3\xef\xb1\xff\x47\x5a\x87"\
+              b"\x00\xb0\x72\x26\x08\xff\x63\x05\xa7\x1b\x00\x00\x02\x10\x00\x01\x8c\x19\xa2\xbc"\
+              b"\xf8\xd3\x01\x00\xff\x7f\xa0\x00\x00\x00\x00\x00\x00\x00\x00\x00\x08\x07\xff\x4c"\
+              b"\x00\x12\x02\x00\x03\x10\x00\x01\x72\x93\xa8\x51\x82\xe9\x01\x00\xff\x7f\xc2\x00"\
+              b"\x00\x00\x00\x00\x00\x00\x00\x00\x16\x02\x01\x06\x03\x03\xaa\xfe\x0d\x16\xaa\xfe"\
+              b"\x10\xee\x01\x75\x62\x75\x6e\x74\x75\x07\x00"
+        scanner._mon.process_packet(pkt)
+        self.assertEqual(callback.call_count, 1)
+        args = callback.call_args[0]
+        self.assertEqual(args[0], "e9:82:51:a8:93:72")
+        self.assertEqual(args[1], -62)
+        self.assertIsInstance(args[2], EddystoneURLFrame)
         self.assertEqual(args[3], None)
 
     def test_process_packet_dev_filter(self):
